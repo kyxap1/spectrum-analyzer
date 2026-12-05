@@ -84,6 +84,10 @@ struct GraphFrame {
     var toneSteps: [Int]?
     /// Tune: the window the curves average; nil in real-time.
     var windowSeconds: Int?
+    /// Real-time: the source's last half second fell under its threshold, so
+    /// Tune, the verdict and the advice leave it out; drawn dimmed.
+    var guitarBelowThreshold = false
+    var mixBelowThreshold = false
     /// The reference level-matched to the live guitar.
     var drawnReference: [SpectrumPoint]? {
         reference.map { GraphScale.shifted($0, by: referenceOffsetDB) }

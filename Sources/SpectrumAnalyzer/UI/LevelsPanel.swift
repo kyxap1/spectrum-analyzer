@@ -210,6 +210,8 @@ struct LevelsControls: View {
                 Text("dBFS")
                 Button("Learn noise") { model.learnNoise(source) }
                     .help("Press while not playing: sets the threshold to the last 3 s of noise plus 10 dB")
+                Button("Default") { model.resetThreshold(source) }
+                    .help(String(format: "Sets the threshold back to %.0f dBFS", Payload.defaultThresholdDBFS))
             }
         }
     }

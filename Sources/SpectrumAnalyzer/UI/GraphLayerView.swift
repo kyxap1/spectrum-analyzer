@@ -57,6 +57,13 @@ final class GraphLayerView: NSView {
     static let frameColor = NSColor.labelColor.withAlphaComponent(0.2)
     static let labelColor = NSColor.secondaryLabelColor
     static let titleColor = NSColor.labelColor
+    /// A source under its threshold keeps this much of its opacity.
+    static let belowThresholdAlpha: Float = 0.3
+
+    static func legendName(_ name: String, belowThreshold: Bool) -> String {
+        belowThreshold ? name + ", below threshold" : name
+    }
+
     /// A shaded band thinner than this reads as a line (KTD9).
     private static let minCorridorThickness = 4.0
 
@@ -240,6 +247,10 @@ final class GraphLayerView: NSView {
             mixLayer.path = fillPath(frame.mix, plot)
             mixEdgeLayer.path = curvePath(frame.mix, plot)
             guitarLayer.path = frame.guitar.map { curvePath($0, plot) }
+            let mixOpacity = frame.mixBelowThreshold ? Self.belowThresholdAlpha : 1
+            mixLayer.opacity = mixOpacity
+            mixEdgeLayer.opacity = mixOpacity
+            guitarLayer.opacity = frame.guitarBelowThreshold ? Self.belowThresholdAlpha : 1
         case .difference:
             differenceLayer.path = frame.difference.map { curvePath($0, plot) }
         }
@@ -251,8 +262,10 @@ final class GraphLayerView: NSView {
         switch kind {
         case .spectrum:
             var entries: [(String, NSColor)] = []
-            if frame.guitar != nil { entries.append(("\u{2014} Guitar", Self.guitarColor)) }
-            entries.append(("\u{25AC} Mix", Self.mixColor))
+            if frame.guitar != nil {
+                entries.append((Self.legendName("\u{2014} Guitar", belowThreshold: frame.guitarBelowThreshold), Self.guitarColor))
+            }
+            entries.append((Self.legendName("\u{25AC} Mix", belowThreshold: frame.mixBelowThreshold), Self.mixColor))
             if frame.reference != nil { entries.append(("\u{25AC} Reference", Self.referenceColor)) }
             if frame.peakHold != nil { entries.append(("\u{2014} Peak hold", Self.peakHoldColor)) }
             return entries

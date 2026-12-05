@@ -52,6 +52,9 @@ struct OctaveFrame: Equatable {
     var reference: [SpectrumPoint]?
     /// Tune: the window the bars average; nil in real-time.
     var windowSeconds: Int?
+    /// Real-time: as `GraphFrame`'s, the source is drawn dimmed.
+    var guitarBelowThreshold = false
+    var mixBelowThreshold = false
 }
 
 /// An AppKit view fed by a sink every tick (KTD7).
@@ -101,8 +104,10 @@ final class OctaveBarsView: NSView {
 
         text(bars.windowSeconds.map { "Octave PSD, dB, last \($0) s of playing" } ?? "Octave PSD, dB", titleFont, color: GraphLayerView.titleColor)
             .draw(at: NSPoint(x: plot.minX, y: 3))
-        let legend = NSMutableAttributedString(attributedString: text("\u{25AC} Guitar", titleFont, color: GraphLayerView.guitarColor))
-        legend.append(text("    \u{25AC} Mix", titleFont, color: GraphLayerView.mixColor))
+        let guitarName = GraphLayerView.legendName("\u{25AC} Guitar", belowThreshold: bars.guitarBelowThreshold)
+        let mixName = GraphLayerView.legendName("    \u{25AC} Mix", belowThreshold: bars.mixBelowThreshold)
+        let legend = NSMutableAttributedString(attributedString: text(guitarName, titleFont, color: GraphLayerView.guitarColor))
+        legend.append(text(mixName, titleFont, color: GraphLayerView.mixColor))
         if bars.reference != nil {
             legend.append(text("    \u{2014} Reference", titleFont, color: GraphLayerView.referenceColor))
         }
@@ -137,6 +142,9 @@ final class OctaveBarsView: NSView {
         }
         NSGraphicsContext.saveGraphicsState()
         NSBezierPath(rect: plot).addClip()
+        let context = NSGraphicsContext.current?.cgContext
+        let dimmed = CGFloat(GraphLayerView.belowThresholdAlpha)
+        context?.setAlpha(bars.mixBelowThreshold ? dimmed : 1)
         for point in bars.mix where point.db.isFinite {
             let rect = bar(point, 0)
             GraphLayerView.mixFillColor.setFill()
@@ -145,9 +153,11 @@ final class OctaveBarsView: NSView {
             NSRect(x: rect.minX, y: rect.minY, width: rect.width, height: 1).fill()
         }
         if let guitar = bars.guitar {
+            context?.setAlpha(bars.guitarBelowThreshold ? dimmed : 1)
             GraphLayerView.guitarColor.setFill()
             for point in guitar where point.db.isFinite { bar(point, 6).fill() }
         }
+        context?.setAlpha(1)
         if let caps = bars.caps {
             GraphLayerView.peakHoldColor.setFill()
             for point in caps where point.db.isFinite {

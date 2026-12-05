@@ -109,12 +109,14 @@ final class AppModel: ObservableObject {
         didSet {
             UserDefaults.standard.set(guitarThresholdDBFS, forKey: "levels.guitarThreshold")
             exportDirty = true
+            noiseMessage = ""
         }
     }
     @Published var mixThresholdDBFS = AppModel.storedThreshold("levels.mixThreshold") {
         didSet {
             UserDefaults.standard.set(mixThresholdDBFS, forKey: "levels.mixThreshold")
             exportDirty = true
+            noiseMessage = ""
         }
     }
     /// The outcome of the last Learn noise, shown next to its button.
@@ -476,6 +478,10 @@ final class AppModel: ObservableObject {
         }
     }
 
+    func resetThreshold(_ source: LevelSource) {
+        if source == .guitar { guitarThresholdDBFS = Payload.defaultThresholdDBFS } else { mixThresholdDBFS = Payload.defaultThresholdDBFS }
+    }
+
     private static func storedThreshold(_ key: String) -> Float {
         UserDefaults.standard.object(forKey: key) as? Float ?? Payload.defaultThresholdDBFS
     }
@@ -635,6 +641,10 @@ final class AppModel: ObservableObject {
             peakHold.update(with: guitarPoints, elapsedSeconds: SpectrumAnalyzer.liveHopSeconds)
         }
         let isTune = viewMode == .tune
+        // Scrubbed history has no matching hop at its head, so only Live dims.
+        let dims = !isTune && session.isLive
+        let guitarBelow = dims && (guitarLog.hops.last.map { $0.rmsDBFS < guitarThresholdDBFS } ?? false)
+        let mixBelow = dims && (mixLog.hops.last.map { $0.rmsDBFS < mixThresholdDBFS } ?? false)
         graph.send(GraphFrame(guitar: isTune ? tuneCurves.guitar : guitarPoints,
                               mix: isTune ? tuneCurves.mix : mixPoints,
                               peakHold: !isTune && showPeakHold && guitarPoints != nil ? peakHold.points : nil,
@@ -642,7 +652,9 @@ final class AppModel: ObservableObject {
                               referenceOffsetDB: live.comparison?.loudnessDifferenceDB ?? 0,
                               toneStepDB: Float(toneStep),
                               toneSteps: live.verdict?.toneSteps,
-                              windowSeconds: isTune ? windowSeconds : nil))
+                              windowSeconds: isTune ? windowSeconds : nil,
+                              guitarBelowThreshold: guitarBelow,
+                              mixBelowThreshold: mixBelow))
         let guitarRunning = interfaceInput.status == .running
         let guitarMeterFrames = Self.unread(guitarRing, upTo: head, after: &guitarMeterHead)
         live.showMeters(guitar: guitarRunning ? guitarMeterFrames : nil,
@@ -659,7 +671,9 @@ final class AppModel: ObservableObject {
             }
             octaves.send(OctaveFrame(guitar: guitarBands,
                                      mix: mixOctaves.update(ring: mixRing, head: min(head, mixRing.head), seconds: SpectrumAnalyzer.liveHopSeconds),
-                                     caps: guitarBands != nil ? octaveCaps.points : nil))
+                                     caps: guitarBands != nil ? octaveCaps.points : nil,
+                                     guitarBelowThreshold: guitarBelow,
+                                     mixBelowThreshold: mixBelow))
         }
         if tickCount % Self.levelsEveryTicks == 0 {
             live.setMeters(guitar: interfaceInput.status == .running ? LevelMeter.read(ring: guitarRing, head: head) : nil,
