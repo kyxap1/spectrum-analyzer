@@ -136,10 +136,10 @@ struct ScreenReader: NSViewRepresentable {
     }
 }
 
-/// Large touch targets for the tablet: Pause, Resume live, Set reference,
-/// Reset and More. Reset sits apart from Set reference so a mistap cannot
-/// clear the history (R15). The outcome of Set reference shows in the
-/// verdict strip.
+/// Large touch targets for the tablet: Pause, which stays pressed until
+/// tapped again to go back to live, Reset, Set reference and More. Reset sits apart from Set reference so a mistap
+/// cannot clear the history (R15). The outcome of Set reference shows in
+/// the verdict strip.
 struct DisplayTouchRow: View {
     let state: SessionState
     let onPause: () -> Void
@@ -150,11 +150,13 @@ struct DisplayTouchRow: View {
 
     var body: some View {
         HStack(spacing: 14) {
-            button("Pause", action: onPause).disabled(state != .live)
-            button("Resume live", action: onResumeLive).disabled(state == .live)
-            button("Set reference", action: onSetReference).buttonStyle(.borderedProminent)
-            Spacer(minLength: 72)
+            Toggle(isOn: Binding(get: { state != .live }, set: { $0 ? onPause() : onResumeLive() })) {
+                label("Pause")
+            }
+            .toggleStyle(.button)
             button("Reset", action: onReset)
+            Spacer(minLength: 72)
+            button("Set reference", action: onSetReference)
             button("More", action: onMore)
         }
         .buttonStyle(.bordered)
@@ -163,10 +165,12 @@ struct DisplayTouchRow: View {
     }
 
     private func button(_ title: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Text(title)
-                .font(DisplaySizes.display.label)
-                .frame(maxWidth: .infinity, minHeight: DisplaySizes.display.touchHeight)
-        }
+        Button(action: action) { label(title) }
+    }
+
+    private func label(_ title: String) -> some View {
+        Text(title)
+            .font(DisplaySizes.display.label)
+            .frame(maxWidth: .infinity, minHeight: DisplaySizes.display.touchHeight)
     }
 }
