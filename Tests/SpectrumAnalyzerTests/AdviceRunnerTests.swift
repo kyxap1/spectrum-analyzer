@@ -192,8 +192,7 @@ struct AdviceRunnerTests {
         let cli = try makeStub("""
         #!/bin/sh
         cat > /dev/null
-        sleep 30
-        echo '\(okJSON)'
+        exec sleep 30
         """)
         defer { try? FileManager.default.removeItem(at: cli.deletingLastPathComponent()) }
 
