@@ -119,8 +119,14 @@ actor AdviceRunner {
         }
     }
 
+    /// The read blocks until EOF, so it runs on a GCD thread: on the cooperative
+    /// pool it holds a thread the timeout's sleep needs on a two-core runner.
     private nonisolated func readToEnd(_ pipe: Pipe) async -> Data {
-        await Task.detached { pipe.fileHandleForReading.readDataToEndOfFile() }.value
+        await withCheckedContinuation { continuation in
+            DispatchQueue.global().async {
+                continuation.resume(returning: pipe.fileHandleForReading.readDataToEndOfFile())
+            }
+        }
     }
 
     /// Reads stream-json events until EOF, reporting tool calls and tokens
