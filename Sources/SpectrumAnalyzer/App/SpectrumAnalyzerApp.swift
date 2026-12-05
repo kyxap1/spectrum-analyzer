@@ -1,23 +1,58 @@
 import AppKit
+import Combine
 import SwiftUI
 
 @main
 struct SpectrumAnalyzerApp: App {
-    @StateObject private var model = AppModel()
+    @NSApplicationDelegateAdaptor private var delegate: AppDelegate
 
     var body: some Scene {
-        WindowGroup {
-            ContentView(model: model)
-        }
-        .windowLevel(model.pinned ? .floating : .normal)
         // Stays on the laptop, with the keyboard, while the main window runs on a tablet.
         Window("AI advice", id: AdviceHost.windowID) {
-            AdviceHost(model: model, isInWindow: true)
+            AdviceHost(model: delegate.model, isInWindow: true)
                 .frame(minWidth: AdviceWindowPlacer.minWidth, minHeight: 300)
                 .background(AdviceWindowPlacer())
-                .onAppear { model.adviceInWindow = true }
-                .onDisappear { model.adviceInWindow = false }
+                .onAppear { delegate.model.adviceInWindow = true }
+                .onDisappear { delegate.model.adviceInWindow = false }
         }
+        .defaultLaunchBehavior(.suppressed)
+    }
+}
+
+/// Owns the main window, an AppKit panel since SwiftUI scenes cannot make
+/// one. A tap on it, from a tablet, leaves a full-screen game on the laptop
+/// in front, and a tap on a button leaves the keyboard with the game; a text
+/// field still takes the keyboard while it is edited.
+@MainActor
+final class AppDelegate: NSObject, NSApplicationDelegate {
+    static let mainWindowID = NSUserInterfaceItemIdentifier("main")
+    let model = AppModel()
+    private var panel: NSPanel?
+    private var pinned: AnyCancellable?
+
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        let panel = NSPanel(contentRect: NSRect(x: 0, y: 0, width: 1100, height: 760),
+                            styleMask: [.titled, .closable, .miniaturizable, .resizable, .nonactivatingPanel],
+                            backing: .buffered, defer: false)
+        panel.identifier = Self.mainWindowID
+        panel.title = "Spectrum Analyzer"
+        panel.isReleasedWhenClosed = false
+        panel.hidesOnDeactivate = false
+        panel.becomesKeyOnlyIfNeeded = true
+        let host = NSHostingView(rootView: ContentView(model: model))
+        // The window's size is the user's; the content only sets its minimum.
+        host.sizingOptions = [.minSize]
+        panel.contentView = host
+        panel.center()
+        panel.setFrameAutosaveName("Main")
+        pinned = model.$pinned.sink { [weak panel] in panel?.level = $0 ? .floating : .normal }
+        panel.makeKeyAndOrderFront(nil)
+        self.panel = panel
+    }
+
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        panel?.makeKeyAndOrderFront(nil)
+        return false
     }
 }
 
@@ -899,7 +934,7 @@ struct AdviceWindowPlacer: NSViewRepresentable {
             // After SwiftUI restores the saved frame and orders the window.
             DispatchQueue.main.async { [weak window] in
                 guard let window,
-                      let main = NSApp.windows.first(where: { $0 !== window && $0.isVisible && $0.canBecomeMain }),
+                      let main = NSApp.windows.first(where: { $0.identifier == AppDelegate.mainWindowID && $0.isVisible }),
                       let screen = main.screen else { return }
                 // The main window on the tablet: the advice stays on the laptop where it was.
                 if window.screen == screen {

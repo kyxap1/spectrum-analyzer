@@ -154,6 +154,8 @@ struct DisplayTouchRow: View {
                 label("Pause")
             }
             .toggleStyle(.button)
+            // The panel never turns key, so the system would draw it inactive.
+            .environment(\.controlActiveState, .key)
             button("Reset", action: onReset)
             Spacer(minLength: 72)
             button("Set reference", action: onSetReference)
